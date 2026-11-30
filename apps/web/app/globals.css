@@ -1990,6 +1990,9 @@ label small {
 .item-markdown hr { margin: 28px 0; border: 0; border-top: 1px solid var(--line-strong); }
 .item-markdown .contains-task-list { padding-left: 0; list-style: none; }
 .item-markdown .task-list-item > input { width: auto; padding: 0; margin-right: 8px; }
+.item-markdown details { margin: 12px 0 24px; }
+.item-markdown summary { cursor: pointer; font-weight: 600; }
+.item-markdown summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 2px; }
 .item-more { position: relative; font-size: 13px; } .item-more summary { cursor: pointer; padding: 12px; }
 .item-more[open] { display: flex; } .item-more button { display: block; margin: 6px 0; }
 .edit-conflict { border-left: 2px solid #b48950; padding-left: 16px; margin: 16px 0; font-size: 13px; }

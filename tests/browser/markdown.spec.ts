@@ -29,6 +29,7 @@ for (const width of [1440, 375]) {
       "> Review the sources before publishing.",
       "- First source\n  - Nested source\n\n1. Read\n2. Review",
       "- [x] Checked\n- [ ] Follow up",
+      '<details onclick="window.markdownInjected = true"><summary onmouseover="window.markdownInjected = true">Application details</summary>\n\nA **hidden** note with [a role](https://example.test/job).\n\n<details><summary>More context</summary>\n\nNested details.\n\n</details>\n\n</details>',
       `\`\`\`ts\n${longCode}\n\`\`\``,
       "---",
       '<script>window.markdownInjected = true</script>',
@@ -51,7 +52,7 @@ for (const width of [1440, 375]) {
     await expect(content.getByRole("table")).toBeVisible();
     await expect(content.getByRole("columnheader")).toHaveCount(5);
     await expect(content.getByRole("cell")).toHaveCount(10);
-    await expect(content.locator("strong")).toHaveText("useful");
+    await expect(content.locator("strong").first()).toHaveText("useful");
     await expect(content.locator("em")).toHaveText("emphasis");
     await expect(content.locator("del")).toHaveText("old wording");
     await expect(content.locator("ul ul li")).toHaveText("Nested source");
@@ -59,6 +60,22 @@ for (const width of [1440, 375]) {
     await expect(content.locator("blockquote")).toContainText("Review the sources");
     await expect(content.getByRole("checkbox").first()).toBeChecked();
     await expect(content.getByRole("checkbox").last()).not.toBeChecked();
+    const details = content.locator("details").first();
+    const summary = details.locator("summary").first();
+    await expect(summary).toHaveText("Application details");
+    await expect(details).not.toHaveAttribute("open", "");
+    await expect(details.getByText("A hidden note", { exact: false })).not.toBeVisible();
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(details).toHaveAttribute("open", "");
+    await expect(details.locator("strong")).toHaveText("hidden");
+    await expect(details.getByRole("link", { name: "a role" })).toHaveAttribute("href", "https://example.test/job");
+    await expect(details.getByText("Nested details.", { exact: true })).not.toBeVisible();
+    await details.getByText("More context", { exact: true }).click();
+    await expect(details.getByText("Nested details.", { exact: true })).toBeVisible();
+    await summary.click();
+    await expect(details.getByRole("link", { name: "a role" })).not.toBeVisible();
+    await expect(content.locator("[onclick], [onmouseover]")).toHaveCount(0);
     const image = content.getByRole("img", { name: "Research diagram" });
     await image.scrollIntoViewIfNeeded();
     await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(1600);

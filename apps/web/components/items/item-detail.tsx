@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import { ArrowLeft, ArrowUpRight, Copy, LoaderCircle, Pencil, X, Star, Archive, Trash2, RotateCcw, ListTodo } from "lucide-react";
 import type { Item, Collection } from "@stash/shared";
 import { api, ApiError } from "../../lib/api";
@@ -319,8 +321,8 @@ export function ItemDetail({ id }: { id: string }) {
                 {item.body && (
                   <div className="item-markdown">
                     <Markdown
-                      skipHtml
                       remarkPlugins={[remarkGfm]}
+                      rehypePlugins={[rehypeRaw, rehypeSanitize]}
                       components={{
                         pre: ({ children, node }) => {
                           const code = node?.children[0];
