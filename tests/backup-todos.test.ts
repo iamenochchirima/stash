@@ -15,7 +15,7 @@ const collect = async (stream: NodeJS.ReadableStream) => {
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const mime = "application/vnd.stash.backup+json";
 
-test("v4 JSON and ZIP backups carry Todo data through their real restore paths", async () => {
+test("v5 JSON and ZIP backups carry Todo data through their real restore paths", async () => {
   const f = await fixture();
   let archive: Awaited<ReturnType<typeof openBackup>> | undefined;
   try {
@@ -34,7 +34,7 @@ test("v4 JSON and ZIP backups carry Todo data through their real restore paths",
 
     const jsonBytes = await collect((await createJsonExport(f.db, owner.user.id)).stream);
     const json = JSON.parse(jsonBytes.toString("utf8"));
-    assert.equal(json.version, 4);
+    assert.equal(json.version, 5);
     assert.equal(json.todos.tasks.length, 1);
     assert.equal(json.todos.tasks[0].subtasks.length, 1);
     const preview = await previewItemsImport(f.db, jsonTarget.user.id, { format: "json", content: jsonBytes.toString("utf8") });
@@ -50,7 +50,7 @@ test("v4 JSON and ZIP backups carry Todo data through their real restore paths",
     assert.equal(jsonLists.json().items[0].name, "Read later");
 
     archive = await openBackup(new Blob([await collect((await createBackupExport(f.db, owner.user.id, undefined)).stream)]));
-    assert.equal(archive.manifest.version, 4);
+    assert.equal(archive.manifest.version, 5);
     assert.equal(archive.manifest.todos?.path, "todos.json");
     assert.equal((await archive.readTodos()).todos.tasks.length, 1);
     const ticket = (await f.request("POST", "/api/backups/restore", { manifestHash: digest(archive.manifestBytes) }, zipTarget.cookie)).json();

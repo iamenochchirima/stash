@@ -5,6 +5,7 @@ export async function uploadPdf(
   progress: (percent: number) => void,
   details: {
     projectId?: string;
+    projectFolderId?: string | null;
     title: string;
     notes: string;
     tags: string[];

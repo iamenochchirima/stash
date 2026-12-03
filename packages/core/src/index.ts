@@ -239,6 +239,7 @@ export { items } from "./items.js";
 export { readPdfPages } from "./pdf.js";
 export { summaryStatus, queueSummary, cancelSummary } from "./summaries.js";
 export { projectService } from "./projects.js";
+export { projectFolderService, validateProjectFolder } from "./project-folders.js";
 
 export { topicService, setOrganizationMembership, validateOrganization } from "./topics.js";
 export { todoService } from "./todos.js";

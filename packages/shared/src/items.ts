@@ -5,6 +5,7 @@ const httpUrl = z.string().trim().url().max(2048).refine(value => {
 }, "Use an HTTP or HTTPS URL without credentials.");
 const common = {
   projectId: z.string().uuid().optional(),
+  projectFolderId: z.string().uuid().nullable().optional(),
   title: z.string().trim().max(200).default(""),
   notes: z.string().trim().max(10000).default(""),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
@@ -26,11 +27,19 @@ export const itemUpdate = z.object({
   tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   collectionIds: z.array(z.string().uuid()).max(20).optional(),
   topicIds: z.array(z.string().uuid()).max(20).optional(),
+  projectFolderId: z.string().uuid().nullable().optional(),
   status: z.enum(["unread", "reading", "done"]).optional(),
   favourite: z.boolean().optional(),
 });
 export const itemListInput = z.object({
   projectId: z.string().uuid().optional(),
+  projectFolderId: z.string().uuid().optional(),
+  includeSubfolders: z
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .optional()
+    .transform((value) =>
+      value === true ? "true" : value === false ? "false" : value,
+    ),
   includeProjects: z.enum(["true", "false"]).optional(),
   q: z.string().max(200).default(""),
   collectionId: z.string().uuid().optional(),
@@ -48,7 +57,7 @@ export type ItemUpdate = z.infer<typeof itemUpdate>;
 export type ItemListInput = z.infer<typeof itemListInput>;
 export type Item = {
   pdf?: { hasOriginal: boolean; filename: string; byteSize: number; state: "pending" | "uploading" | "queued" | "processing" | "ready" | "failed" | "missing"; pageCount: number | null; errorCode: string | null } | null;
-  projectId: string | null; projectSourceId: string | null;
+  projectId: string | null; projectFolderId: string | null; projectSourceId: string | null;
   id: string; kind: "link" | "note" | "idea" | "pdf"; url: string | null;
   title: string; body: string; notes: string; tags: string[]; collectionIds: string[]; topicIds: string[];
   description: string; status: "unread" | "reading" | "done"; sourceAgent: string;

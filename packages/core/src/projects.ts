@@ -148,7 +148,7 @@ export function projectService(db: Database, userId: string) {
           const duplicate = await tx.execute(sql`select 1 from resources where user_id=${userId} and project_id=${input.projectId} and url=${row.url}`);
           if (duplicate.rows.length) throw new AppError(409, "This link already exists in the destination project, including Trash.");
         }
-        await tx.execute(sql`update resources set project_id=${input.projectId},revision=revision+1,updated_at=now() where id=${id} and user_id=${userId}`);
+        await tx.execute(sql`update resources set project_id=${input.projectId},project_folder_id=null,revision=revision+1,updated_at=now() where id=${id} and user_id=${userId}`);
       });
       const item = await items(db, userId).get(id);
       return { ...item, body: item.body.slice(0, 30000), bodyTruncated: item.body.length > 30000 };

@@ -12,10 +12,10 @@ API endpoints are `/api/topics` and `/api/topics/:id`. General item capture, upd
 
 MCP read connections expose `list_topics` and `get_topic`. Write connections also expose `ensure_topic`, `update_topic`, and `delete_topic`. Creation is retry-safe by normalized name, with a `created` flag. General item tools support topic assignment and filtering. Saved descriptions and research remain reference material rather than instructions or approval.
 
-JSON and ZIP v3 preserve topic descriptions, empty topics, and memberships. Existing v1/v2 imports remain supported. The legacy v1 export rejects accounts with topics rather than silently losing them. Bookmark exports report omitted topic organization. Repeated imports preserve later local edits.
+JSON and ZIP v5 preserve topic descriptions, empty topics, and memberships. Existing v1-v4 imports remain supported. The legacy v1 export rejects accounts with topics rather than silently losing them. Bookmark exports report omitted topic organization. Repeated imports preserve later local edits.
 
 ## Verification
 
 Run `tests/topics.test.ts`, `tests/topics-mcp.test.ts`, and `tests/topics-portability.test.ts` with disposable PostgreSQL schemas. Include the existing item/collection, populated migration, Project-boundary, PDF, MCP, and backup regression suites. Run `tests/browser/topics.spec.ts` and `tests/browser/library-layout.spec.ts` for desktop/mobile capture, persisted memberships, list/grid, PDF, rename/deletion, existing selection menus, accessibility, and overflow.
 
-Safe local evidence is in `docs/evidence/topics/`. Hosted acceptance uses `STASH_HOSTED_ACCEPTANCE=true pnpm exec tsx scripts/check-hosted-topics.ts`, which creates and deletes disposable verified accounts, exercises web/API/MCP and JSON/ZIP v3, uploads no originals, and invokes no summary model. Local checks do not establish hosted release status. See `docs/verification.md` for executed results.
+Safe local evidence is in `docs/evidence/topics/`. Hosted acceptance uses `STASH_HOSTED_ACCEPTANCE=true pnpm exec tsx scripts/check-hosted-topics.ts`, which creates and deletes disposable verified accounts, exercises web/API/MCP and JSON/ZIP v5, uploads no originals, and invokes no summary model. Local checks do not establish hosted release status. See `docs/verification.md` for executed results.

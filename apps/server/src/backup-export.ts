@@ -27,7 +27,7 @@ export async function createBackupExport(db:Database,userId:string,store:FileSto
  for(const m of snapshot.memberships){const row=members.get(m.resourceId)||[];row.push(m.collectionId);members.set(m.resourceId,row);}
  const fileMap=new Map(snapshot.files.map(f=>[f.resourceId,f])),summaryMap=new Map(snapshot.summaries.map(s=>[s.resourceId,s]));
  const todoBytes=Buffer.from(JSON.stringify(snapshot.todos));if(todoBytes.length>BACKUP_LIMITS.todoBytes)throw new AppError(413,"Todo backup data exceeds the supported limit.");
- const manifest:BackupManifest={format:"stash-backup",version:4,exportedAt:snapshot.exportedAt,profile:snapshot.profile,collections:snapshot.groups.filter(g=>g.kind==="collection").map(g=>({name:g.name})),topics:snapshot.groups.filter(g=>g.kind==="topic").map(g=>({name:g.name,description:g.description})),projects:snapshot.projects as BackupManifest["projects"],items:[],todos:{path:"todos.json",sha256:createHash("sha256").update(todoBytes).digest("hex"),byteSize:todoBytes.length}};
+ const manifest:BackupManifest={format:"stash-backup",version:5,exportedAt:snapshot.exportedAt,profile:snapshot.profile,collections:snapshot.groups.filter(g=>g.kind==="collection").map(g=>({name:g.name})),topics:snapshot.groups.filter(g=>g.kind==="topic").map(g=>({name:g.name,description:g.description})),projects:snapshot.projects as BackupManifest["projects"],items:[],todos:{path:"todos.json",sha256:createHash("sha256").update(todoBytes).digest("hex"),byteSize:todoBytes.length}};
  let stream:Readable;
  const active=async()=>{if(stream.destroyed)throw new AppError(409,"Backup was cancelled.");await checkPermission?.();const result=await db.execute(sql`select id from users where id=${userId} and suspended_at is null`);if(!result.rows.length)throw new AppError(403,"This account is unavailable.");};
  async function readRecord(ref:(typeof snapshot.refs)[number]){
@@ -44,7 +44,7 @@ export async function createBackupExport(db:Database,userId:string,store:FileSto
    return bytes;
  }
  if(format==="json"){
-  const header=Buffer.from(JSON.stringify({version:4,exportedAt:snapshot.exportedAt,profile:snapshot.profile,projects:snapshot.projects,collections:manifest.collections,topics:manifest.topics,excludesOriginalFiles:true,todos:snapshot.todos}).slice(0,-1)+',"items":[');
+  const header=Buffer.from(JSON.stringify({version:5,exportedAt:snapshot.exportedAt,profile:snapshot.profile,projects:snapshot.projects,collections:manifest.collections,topics:manifest.topics,excludesOriginalFiles:true,todos:snapshot.todos}).slice(0,-1)+',"items":[');
   if(header.length+2>LIMITS.importBytes)throw new AppError(413,"This JSON export exceeds 128 MiB. Use a full backup instead.");
   stream=Readable.from((async function*(){let size=header.length+2;await active();yield header;for(const[index,ref]of snapshot.refs.entries()){const bytes=await readRecord(ref);size+=bytes.length+(index?1:0);if(size>LIMITS.importBytes)throw new AppError(413,"This JSON export exceeds 128 MiB. Use a full backup instead.");if(index)yield Buffer.from(",");yield bytes;}await active();yield Buffer.from("]}");})());
   const timeout=setTimeout(()=>stream.destroy(new Error("Export timed out. Try again.")),15*60_000);timeout.unref();stream.once("close",()=>clearTimeout(timeout));

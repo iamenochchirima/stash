@@ -77,6 +77,25 @@ export const projects = pgTable("projects", {
  revision: integer("revision").notNull().default(1), archivedAt: timestamp("archived_at", { withTimezone: true }),
  createdAt: createdAt(), updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+export const projectFolders = pgTable("project_folders", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull(),
+  parentId: uuid("parent_id"),
+  importOriginId: uuid("import_origin_id"),
+  name: text("name").notNull(),
+  normalizedName: text("normalized_name").notNull(),
+  revision: integer("revision").notNull().default(1),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("project_folder_id_owner").on(t.id, t.userId),
+  uniqueIndex("project_folder_id_scope").on(t.id, t.userId, t.projectId),
+  uniqueIndex("project_folder_import_origin").on(t.userId, t.projectId, t.importOriginId).where(sql`${t.importOriginId} is not null`),
+  index("project_folder_owner_project").on(t.userId, t.projectId, t.parentId, t.name),
+  foreignKey({ columns: [t.projectId, t.userId], foreignColumns: [projects.id, projects.userId] }).onDelete("cascade"),
+  foreignKey({ columns: [t.parentId, t.userId, t.projectId], foreignColumns: [t.id, t.userId, t.projectId] }).onDelete("cascade"),
+]);
 export const todoLists = pgTable("todo_lists", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -121,6 +140,7 @@ export const resources = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     projectId: uuid("project_id").references(() => projects.id),
+    projectFolderId: uuid("project_folder_id"),
     projectSourceId: uuid("project_source_id"),
     userId: uuid("user_id")
       .notNull()
@@ -159,6 +179,8 @@ export const resources = pgTable(
     uniqueIndex("resource_library_url").on(t.userId, t.url).where(sql`${t.projectId} is null`),
     uniqueIndex("resource_project_url").on(t.userId, t.projectId, t.url).where(sql`${t.projectId} is not null`),
     index("resource_owner_created").on(t.userId, t.createdAt),
+    index("resource_project_folder").on(t.userId, t.projectFolderId),
+    foreignKey({ columns: [t.projectFolderId, t.userId, t.projectId], foreignColumns: [projectFolders.id, projectFolders.userId, projectFolders.projectId] }).onDelete("no action"),
   ],
 );
 export const apiKeys = pgTable("api_keys", {

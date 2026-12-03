@@ -28,9 +28,11 @@ export function ItemEditor({
   selectedCollection,
   selectedTopic,
   projectId,
+  projectFolderId,
   onSaved,
 }: {
   projectId?: string;
+  projectFolderId?: string | null;
   userId: string;
   editing?: Item | null;
   collections: Collection[];
@@ -153,6 +155,13 @@ export function ItemEditor({
         .filter(Boolean),
       collectionIds: draft.collectionIds,
       ...(!workspaceId ? { topicIds: draft.topicIds } : {}),
+      ...(workspaceId
+        ? {
+            projectFolderId: editing
+              ? editing.projectFolderId
+              : projectFolderId || null,
+          }
+        : {}),
     };
     const input = editing
       ? {

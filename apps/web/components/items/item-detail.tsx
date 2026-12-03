@@ -10,7 +10,7 @@ import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import { ArrowLeft, ArrowUpRight, Copy, LoaderCircle, Pencil, X, Star, Archive, Trash2, RotateCcw, ListTodo } from "lucide-react";
-import type { Item, Collection } from "@stash/shared";
+import type { Item, Collection, ProjectFolder } from "@stash/shared";
 import { api, ApiError } from "../../lib/api";
 import { SummaryPanel } from "./summary-panel";
 import { PdfReader } from "./pdf-reader";
@@ -25,6 +25,7 @@ export function ItemDetail({ id }: { id: string }) {
   const [item, setItem] = useState<Item | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
   const [collections, setCollections] = useState<Collection[]>([]);
+  const [folders, setFolders] = useState<ProjectFolder[]>([]);
   const [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(false),
@@ -44,10 +45,16 @@ export function ItemDetail({ id }: { id: string }) {
       ]);
       setItem(resource.item);
       if (resource.item.projectId) {
-        const p = await api<{ project: { archivedAt: string | null } }>(
-          `/projects/${resource.item.projectId}`,
-        );
+        const [p, f] = await Promise.all([
+          api<{ project: { archivedAt: string | null } }>(
+            `/projects/${resource.item.projectId}`,
+          ),
+          api<{ items: ProjectFolder[] }>(
+            `/projects/${resource.item.projectId}/folders`,
+          ),
+        ]);
         setProjectArchived(!!p.project.archivedAt);
+        setFolders(f.items);
       }
       if (
         resource.item.projectId &&
@@ -85,6 +92,39 @@ export function ItemDetail({ id }: { id: string }) {
     }
     void load();
   }, [load]);
+  function folderPath(folderId: string | null): string {
+    const map = new Map(folders.map((folder) => [folder.id, folder]));
+    const path: string[] = [];
+    let current = folderId ? map.get(folderId) : undefined;
+    while (current && path.length <= 5) {
+      path.unshift(current.name);
+      current = current.parentId ? map.get(current.parentId) : undefined;
+    }
+    return path.join(" / ");
+  }
+  async function moveToFolder(folderId: string | null) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const result = await api<{ item: Item }>(`/items/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          revision: item!.revision,
+          projectFolderId: folderId,
+        }),
+      });
+      setItem(result.item);
+      setNotice(
+        folderId
+          ? `Moved to ${folderPath(folderId)}.`
+          : "Moved to the project root.",
+      );
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function action(
     type: "archive" | "unarchive" | "trash" | "restore" | "purge",
   ) {
@@ -189,6 +229,26 @@ export function ItemDetail({ id }: { id: string }) {
                   {item.archivedAt && <span>Archived</span>}
                   {trash && <span>In Trash</span>}
                 </div>
+                {item.projectId && !trash && (
+                  <label className="item-folder">
+                    <span>Folder</span>
+                    <select
+                      aria-label="Project folder"
+                      value={item.projectFolderId || ""}
+                      disabled={projectArchived || busy}
+                      onChange={(event) =>
+                        void moveToFolder(event.target.value || null)
+                      }
+                    >
+                      <option value="">Project root</option>
+                      {folders.map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folderPath(folder.id)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <h1>{item.title}</h1>
                 <div className="item-actions">
                   {trash ? (

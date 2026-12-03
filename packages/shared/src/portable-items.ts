@@ -24,7 +24,7 @@ export const portableSummary=z.object({
  if(snapshot.kind==="pdf"&&snapshot.sources.some(s=>!s.page))ctx.addIssue({code:"custom",message:"PDF summary references need page numbers"});
 });
 export const portableItem=z.object({
- projectId:z.string().uuid().nullable().optional(),projectSourceId:z.string().uuid().nullable().optional(),revision:z.number().int().positive().default(1),
+ projectId:z.string().uuid().nullable().optional(),projectFolderId:z.string().uuid().nullable().optional(),projectSourceId:z.string().uuid().nullable().optional(),revision:z.number().int().positive().default(1),
  history:z.array(z.object({revision:z.number().int().positive(),body:text(500000),actor:text(80),createdAt:z.string().datetime()}).strict()).max(20).default([]),
  id:z.string().uuid().optional(),kind:z.enum(["link","note","idea","pdf"]),title:text(200).default(""),url:httpUrl.nullable().optional(),body:text(500000).default(""),notes:text(10000).default(""),tags:z.array(text(40).trim().min(1)).max(20).default([]),collections:z.array(text(80).trim().min(1)).max(20).default([]),topics:z.array(topicInput.shape.name).max(20).default([]),
  status:z.enum(["unread","reading","done"]).default("unread"),favourite:z.boolean().default(false),archivedAt:z.string().datetime().nullable().default(null),deletedAt:z.string().datetime().nullable().default(null),createdAt:z.string().datetime().optional(),updatedAt:z.string().datetime().optional(),sourceAgent:text(80).default("import"),description:text(1000).default(""),metadataStatus:z.enum(["manual","extracted","unavailable"]).default("manual"),sourceRevision:z.number().int().min(1).max(1000000000).default(1),
@@ -34,6 +34,7 @@ export const portableItem=z.object({
  if(item.history.length&&(!item.projectId||!["note","idea"].includes(item.kind)))ctx.addIssue({code:"custom",message:"Body history belongs to project notes and ideas"});
  if(new Set(item.history.map(h=>h.revision)).size!==item.history.length||item.history.some(h=>h.revision>=item.revision))ctx.addIssue({code:"custom",message:"Document history revisions are inconsistent"});
  if(item.projectId&&item.projectSourceId)ctx.addIssue({code:"custom",message:"Project-source references belong to library copies"});
+ if(item.projectFolderId&&!item.projectId)ctx.addIssue({code:"custom",message:"Project folders belong to project research"});
  if(!item.projectId&&item.body.length>50000)ctx.addIssue({code:"custom",message:"Library notes support up to 50,000 characters"});
  if(item.projectId&&(item.collections.length||item.topics.length))ctx.addIssue({code:"custom",message:"Project items cannot belong to library collections or topics"});
  if(hasNull(item))ctx.addIssue({code:"custom",message:"Unsupported control character"});

@@ -9,7 +9,7 @@ import { fixture } from "./helpers.js";
 
 async function collect(stream:NodeJS.ReadableStream){const chunks:Buffer[]=[];for await(const chunk of stream as AsyncIterable<Buffer>)chunks.push(Buffer.from(chunk));return Buffer.concat(chunks);}
 
-test("JSON v3 round-trips empty topics, descriptions and multiple memberships without overwriting local changes",async()=>{
+test("JSON v5 round-trips empty topics, descriptions and multiple memberships without overwriting local changes",async()=>{
  const f=await fixture();try{
   const a=await f.signup(),b=await f.signup(),topics=topicService(f.db,a.user.id);
   const security=(await topics.ensure({name:"Security Engineering",description:"Application, infrastructure and agentic security"})).topic;
@@ -17,7 +17,7 @@ test("JSON v3 round-trips empty topics, descriptions and multiple memberships wi
   await topics.ensure({name:"Future research",description:"Empty topics survive exports"});
   const collection=(await f.request("POST","/api/collections",{name:"Reading queue"},a.cookie)).json().item;
   const saved=await f.request("POST","/api/items",{kind:"idea",body:"Secure agent tool execution",topicIds:[security.id,agents.id],collectionIds:[collection.id]},a.cookie);assert.equal(saved.statusCode,200,saved.body);
-  const exported=await exportItems(f.db,a.user.id);assert.equal(exported.version,3);assert.equal(exported.topics.length,3);assert.deepEqual(exported.items[0].topics.sort(),[agents.name,security.name].sort());assert.deepEqual(exported.items[0].collections,[collection.name]);
+  const exported=await exportItems(f.db,a.user.id);assert.equal(exported.version,5);assert.equal(exported.topics.length,3);assert.deepEqual(exported.items[0].topics.sort(),[agents.name,security.name].sort());assert.deepEqual(exported.items[0].collections,[collection.name]);
   const input={format:"json",content:JSON.stringify(exported)},preview=await previewItemsImport(f.db,b.user.id,input);assert.equal(preview.topicsToCreate,3);
   const imported=await importItems(f.db,b.user.id,input);assert.equal(imported.saved,1);assert.deepEqual(imported.topicErrors,[]);
   const restored=await exportItems(f.db,b.user.id);assert.deepEqual(restored.topics,exported.topics);assert.deepEqual(restored.items[0].topics.sort(),exported.items[0].topics.sort());assert.equal((await topics.list()).length,3);
@@ -30,14 +30,14 @@ test("JSON v3 round-trips empty topics, descriptions and multiple memberships wi
  }finally{await f.close();}
 });
 
-test("ZIP v4 restores topic metadata and memberships with retry-safe account-scoped mapping",async()=>{
+test("ZIP v5 restores topic metadata and memberships with retry-safe account-scoped mapping",async()=>{
  const f=await fixture();let backup:Awaited<ReturnType<typeof openBackup>>|undefined;try{
   const a=await f.signup(),b=await f.signup(),c=await f.signup();
   const topic=(await topicService(f.db,a.user.id).ensure({name:"Practical System Design",description:"Reliable software"})).topic;
   await topicService(f.db,a.user.id).ensure({name:"Business AI Systems",description:"Real business workflows"});
   await topicService(f.db,c.user.id).ensure({name:topic.name,description:"Other account"});
   await f.request("POST","/api/items",{kind:"note",body:"Design notes",topicIds:[topic.id]},a.cookie);
-  backup=await openBackup(new Blob([await collect((await createBackupExport(f.db,a.user.id,undefined)).stream)]));assert.equal(backup.manifest.version,4);assert.equal(backup.manifest.topics.length,2);assert.equal(backup.manifest.collections.length,1);
+  backup=await openBackup(new Blob([await collect((await createBackupExport(f.db,a.user.id,undefined)).stream)]));assert.equal(backup.manifest.version,5);assert.equal(backup.manifest.topics.length,2);assert.equal(backup.manifest.collections.length,1);
   const permission=(await f.request("POST","/api/backups/restore",{manifestHash:createHash("sha256").update(backup.manifestBytes).digest("hex")},b.cookie)).json();
   const headers={authorization:`Bearer ${permission.token}`,"content-type":"application/vnd.stash.backup+json"};
   const manifest=await f.request("POST","/backup-transfers/restore/manifest",Buffer.from(backup.manifestBytes),undefined,headers);assert.equal(manifest.statusCode,200,manifest.body);
@@ -84,7 +84,7 @@ test("Legacy JSON refuses topic loss and bookmark export reports omitted topics"
  const f=await fixture();try{
   const a=await f.signup(),b=await f.signup(),topic=(await topicService(f.db,a.user.id).ensure({name:"Private topic",description:"Private context"})).topic;
   await f.request("POST","/api/items",{kind:"link",url:"https://example.test/public-reference",topicIds:[topic.id]},a.cookie);
-  const legacy=await f.request("GET","/api/export",undefined,a.cookie);assert.equal(legacy.statusCode,409);assert.match(legacy.body,/JSON version 3/);
+  const legacy=await f.request("GET","/api/export",undefined,a.cookie);assert.equal(legacy.statusCode,409);assert.match(legacy.body,/JSON version 5/);
   assert.equal((await f.request("GET","/api/export",undefined,b.cookie)).statusCode,200);
   const counts=await f.request("GET","/api/items/bookmarks",undefined,a.cookie);assert.deepEqual(counts.json(),{links:1,omitted:0,topicsOmitted:1});
   const{exportBookmarks}=await import("@stash/core/bookmarks");const bookmark=await exportBookmarks(f.db,a.user.id),html=[...bookmark.parts()].join("");assert.match(html,/1 topic and its memberships omitted/);assert.doesNotMatch(html,/Private topic|Private context/);

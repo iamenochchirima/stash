@@ -5,6 +5,7 @@ import { LIMITS, type ItemInput, type ItemUpdate, type ItemListInput } from "@st
 import { AppError, normalizeUrl } from "./index.js";
 import { markTodoSourcesUnavailable } from "./resource-deletion.js";
 import { requireProject, requireProjectTextCapacity, recordProjectRevision } from "./projects.js";
+import { validateProjectFolder } from "./project-folders.js";
 import { setOrganizationMembership, validateOrganization } from "./topics.js";
 const retention = 30 * 86400_000;
 type Row = typeof resources.$inferSelect;
@@ -35,11 +36,22 @@ export function items(db: Database, userId: string) {
     get,
     async list(input: ItemListInput) {
       if (input.projectId) await requireProject(db,userId,input.projectId);
+      if (input.projectFolderId) {
+        if (!input.projectId) throw new AppError(400, "Choose a project before filtering by folder.");
+        await validateProjectFolder(db,userId,input.projectId,input.projectFolderId);
+      }
+      if (input.includeSubfolders === "true" && !input.projectFolderId)
+        throw new AppError(400, "Choose a project folder before including subfolders.");
       if (input.topicId) await validateOrganization(db,userId,[input.topicId],"topic");
       if (input.collectionId) await validateOrganization(db,userId,[input.collectionId],"collection");
       const filters = [eq(resources.userId, userId)];
       if (input.projectId) filters.push(eq(resources.projectId,input.projectId));
       else if (input.includeProjects !== "true") filters.push(isNull(resources.projectId));
+      if (input.projectFolderId) {
+        if (input.includeSubfolders === "true")
+          filters.push(sql`${resources.projectFolderId} in (with recursive descendants(id) as (select ${input.projectFolderId}::uuid union all select f.id from project_folders f join descendants d on f.parent_id=d.id where f.user_id=${userId} and f.project_id=${input.projectId}) select id from descendants)`);
+        else filters.push(eq(resources.projectFolderId, input.projectFolderId));
+      }
       if (input.location === "trash") filters.push(isNotNull(resources.deletedAt), gt(resources.deletedAt, new Date(Date.now() - retention)));
       else {
         filters.push(isNull(resources.deletedAt));
@@ -66,6 +78,8 @@ export function items(db: Database, userId: string) {
       const result = await db.transaction(async tx => {
         await active(tx);
         if (input.projectId) { await requireProject(tx,userId,input.projectId,true); if(input.collectionIds.length || input.topicIds.length)throw new AppError(400,"Collections and topics belong to the main library."); }
+        if (input.projectFolderId && !input.projectId) throw new AppError(400, "Folders belong to a project.");
+        if (input.projectId) await validateProjectFolder(tx,userId,input.projectId,input.projectFolderId);
         if ("body" in input && input.body.length > (input.projectId ? 500000 : 50000)) throw new AppError(400,"This document exceeds its workspace content limit.");
         await validateOrganization(tx,userId,input.topicIds,"topic");
         await validateOrganization(tx,userId,input.collectionIds,"collection");
@@ -92,7 +106,7 @@ export function items(db: Database, userId: string) {
         if(input.projectId && "body" in input)await requireProjectTextCapacity(tx,userId,input.body);
         const body = input.kind === "link" ? "" : input.body;
         const title = input.title || (url ? metadata?.title || new URL(url).hostname : body.split(/\r?\n/).find(line => line.trim())!.replace(/^#+\s*/, "").slice(0, 200));
-        const [row] = await tx.insert(resources).values({ userId, projectId: input.projectId || null, kind: input.kind, url, title, body,
+        const [row] = await tx.insert(resources).values({ userId, projectId: input.projectId || null, projectFolderId: input.projectFolderId || null, kind: input.kind, url, title, body,
           notes: input.notes, tags: [...new Set(input.tags.map(t => t.toLowerCase()))],
           status: input.kind === "link" ? input.status : "unread", sourceAgent,
           description: metadata?.description || "", metadataStatus: metadata?.metadataStatus || "manual",
@@ -111,6 +125,10 @@ export function items(db: Database, userId: string) {
         const [row] = await tx.select().from(resources).where(and(owner(id), isNull(resources.deletedAt))).for("update");
         if (!row) throw new AppError(404, "Item not found.");
         if (row.projectId) { await requireProject(tx,userId,row.projectId,true); if(input.collectionIds?.length || input.topicIds?.length)throw new AppError(400,"Collections and topics belong to the main library."); }
+        if (input.projectFolderId !== undefined) {
+          if (!row.projectId && input.projectFolderId) throw new AppError(400, "Folders belong to a project.");
+          if (row.projectId) await validateProjectFolder(tx,userId,row.projectId,input.projectFolderId);
+        }
         if (input.body && input.body.length > (row.projectId ? 500000 : 50000)) throw new AppError(400,"This document exceeds its workspace content limit.");
         if (row.revision !== input.revision) throw new AppError(409, "This item changed elsewhere. Reload it before saving your changes.");
         if (input.body !== undefined && !["note", "idea"].includes(row.kind)) throw new AppError(400, "This item's source content cannot be edited.");

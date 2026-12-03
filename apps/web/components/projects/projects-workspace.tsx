@@ -3,11 +3,11 @@ import { UpdatedTime } from "../ui/updated-time";
 import { SiteBrand } from "../ui/brand";
 import { LifecycleFeedback } from "../workspace/lifecycle-feedback";
 import { useWorkspace } from "../workspace/workspace";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Plus, Folder, Search, Archive } from "lucide-react";
-import type { Project, Item } from "@stash/shared";
+import { ArrowLeft, Plus, Folder, FolderOpen, ChevronRight, Search, Archive, Pencil, Trash2, GripVertical } from "lucide-react";
+import type { Project, ProjectFolder, Item } from "@stash/shared";
 import { api, ApiError } from "../../lib/api";
 import { ItemEditor } from "../items/item-editor";
 import { TodoWorkspace } from "../todos/todo-workspace";
@@ -23,7 +23,17 @@ export function ProjectsWorkspace({
   const router = useRouter(),
     [projects, setProjects] = useState<Project[]>([]),
     [project, setProject] = useState<Project | null>(null),
-    [items, setItems] = useState<Item[]>([]);
+    [items, setItems] = useState<Item[]>([]),
+    [folders, setFolders] = useState<ProjectFolder[]>([]),
+    [currentFolderId, setCurrentFolderId] = useState<string | null>(() => search.get("folder")),
+    [includeSubfolders, setIncludeSubfolders] = useState(() => search.get("subfolders") === "true"),
+    [newFolderOpen, setNewFolderOpen] = useState(false),
+    [newFolderName, setNewFolderName] = useState(""),
+    [editingFolderId, setEditingFolderId] = useState(""),
+    [editingFolderName, setEditingFolderName] = useState(""),
+    [dragItemId, setDragItemId] = useState(""),
+    [draggingFolderId, setDraggingFolderId] = useState(""),
+    [dragOverFolder, setDragOverFolder] = useState("");
   const [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
     [archived, setArchived] = useState(false),
@@ -45,6 +55,8 @@ export function ProjectsWorkspace({
   if (query) params.set("q", query);
   if (trash) params.set("trash", "true");
   if (projectTab === "tasks") params.set("tab","tasks");
+  if (currentFolderId) params.set("folder", currentFolderId);
+  if (includeSubfolders) params.set("subfolders", "true");
   if (offset) params.set("offset", String(offset));
   const returnPath = `/projects/${id}${params.size ? `?${params}` : ""}`;
   useEffect(() => {
@@ -54,15 +66,30 @@ export function ProjectsWorkspace({
     setError("");
     try {
       if (id) {
-        const [p, r] = await Promise.all([
+        const itemParams = new URLSearchParams({
+          projectId: id,
+          includeArchived: "true",
+          location: trash ? "trash" : "library",
+          q: query,
+          offset: String(offset),
+        });
+        if (currentFolderId && !trash) {
+          itemParams.set("projectFolderId", currentFolderId);
+          if (includeSubfolders) itemParams.set("includeSubfolders", "true");
+        }
+        const [p, r, g] = await Promise.all([
           api<{ project: Project }>(`/projects/${id}`),
-          api<{ items: Item[]; total: number }>(
-            `/items?projectId=${id}&includeArchived=true&location=${trash ? "trash" : "library"}&q=${encodeURIComponent(query)}&offset=${offset}`,
-          ),
+          api<{ items: Item[]; total: number }>(`/items?${itemParams}`),
+          api<{ items: ProjectFolder[] }>(`/projects/${id}/folders`),
         ]);
         setProject(p.project);
         setItems(r.items);
         setTotal(r.total);
+        setFolders(g.items);
+        if (currentFolderId && !g.items.some((folder) => folder.id === currentFolderId)) {
+          setCurrentFolderId(null);
+          setOffset(0);
+        }
       } else
         setProjects(
           (await api<{ items: Project[] }>(`/projects?archived=${archived}`))
@@ -79,7 +106,7 @@ export function ProjectsWorkspace({
     } finally {
       setLoading(false);
     }
-  }, [id, query, offset, archived, trash, router]);
+  }, [id, query, offset, archived, trash, currentFolderId, includeSubfolders, router]);
   useEffect(() => {
     const timer = setTimeout(() => void load(), 200);
     return () => clearTimeout(timer);
@@ -129,6 +156,180 @@ export function ProjectsWorkspace({
       setBusy(false);
     }
   }
+  const folderMap = new Map(folders.map((folder) => [folder.id, folder]));
+  function folderPath(folderId: string | null): ProjectFolder[] {
+    const path: ProjectFolder[] = [];
+    let current = folderId ? folderMap.get(folderId) : undefined;
+    while (current && path.length <= 5) {
+      path.unshift(current);
+      current = current.parentId ? folderMap.get(current.parentId) : undefined;
+    }
+    return path;
+  }
+  const folderPathLabel = (folderId: string | null) =>
+    folderPath(folderId).map((folder) => folder.name).join(" / ");
+  const visibleFolders = folders.filter(
+    (folder) => (folder.parentId || null) === (currentFolderId || null),
+  );
+  const breadcrumb = folderPath(currentFolderId);
+  function selectFolder(folderId: string | null) {
+    setCurrentFolderId(folderId);
+    setOffset(0);
+    setEditingFolderId("");
+    setNewFolderOpen(false);
+    setDragItemId("");
+    setDraggingFolderId("");
+    setDragOverFolder("");
+  }
+  async function createFolder(event: FormEvent) {
+    event.preventDefault();
+    if (!newFolderName.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/projects/${id}/folders`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: newFolderName,
+          parentId: currentFolderId,
+        }),
+      });
+      setNewFolderName("");
+      setNewFolderOpen(false);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function renameFolder(event: FormEvent) {
+    event.preventDefault();
+    const folder = folderMap.get(editingFolderId);
+    if (!folder || !editingFolderName.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/project-folders/${folder.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          revision: folder.revision,
+          name: editingFolderName,
+        }),
+      });
+      setEditingFolderId("");
+      setEditingFolderName("");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteFolder(folder: ProjectFolder) {
+    if (
+      !confirm(
+        `Delete the folder "${folder.name}"? Its items and subfolders move to ${
+          folder.parentId ? "the parent folder" : "the project root"
+        }. Nothing is deleted from the project.`,
+      )
+    )
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/project-folders/${folder.id}`, {
+        method: "DELETE",
+        body: JSON.stringify({ revision: folder.revision }),
+      });
+      if (currentFolderId === folder.id) {
+        setCurrentFolderId(folder.parentId);
+        setOffset(0);
+      } else {
+        await load();
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function moveItemToFolder(item: Item, folderId: string | null) {
+    if (busy || (item.projectFolderId || null) === (folderId || null)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ item: Item }>(`/items/${item.id}/move-folder`, {
+        method: "POST",
+        body: JSON.stringify({ revision: item.revision, folderId }),
+      });
+      setItems((rows) =>
+        rows.map((row) => (row.id === result.item.id ? result.item : row)),
+      );
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setDragItemId("");
+      setDraggingFolderId("");
+      setDragOverFolder("");
+      setBusy(false);
+    }
+  }
+  async function moveFolderTo(folder: ProjectFolder, parentId: string | null) {
+    if (busy || (folder.parentId || null) === (parentId || null)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/project-folders/${folder.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ revision: folder.revision, parentId }),
+      });
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setDragItemId("");
+      setDraggingFolderId("");
+      setDragOverFolder("");
+      setBusy(false);
+    }
+  }
+  async function dropOnFolder(parentId: string | null) {
+    if (draggingFolderId) {
+      const folder = folderMap.get(draggingFolderId);
+      if (folder) await moveFolderTo(folder, parentId);
+      return;
+    }
+    if (dragItemId) {
+      const item = items.find((row) => row.id === dragItemId);
+      if (item) await moveItemToFolder(item, parentId);
+    }
+  }
+  const folderDropProps = (folderId: string | null) => ({
+    onDragOver: (event: DragEvent) => {
+      if (!project || project.archivedAt) return;
+      event.preventDefault();
+      setDragOverFolder(folderId || "root");
+    },
+    onDragLeave: () => setDragOverFolder(""),
+    onDrop: (event: DragEvent) => {
+      event.preventDefault();
+      const folderDrag = event.dataTransfer.getData("application/x-stash-folder");
+      const itemDrag = event.dataTransfer.getData("application/x-stash-item");
+      if (folderDrag) {
+        const folder = folderMap.get(folderDrag);
+        if (folder) void moveFolderTo(folder, folderId);
+        return;
+      }
+      if (itemDrag) {
+        const item = items.find((row) => row.id === itemDrag);
+        if (item) void moveItemToFolder(item, folderId);
+        return;
+      }
+      void dropOnFolder(folderId);
+    },
+  });
   const form = (creating || editing) && (
     <section className="project-form">
       <h2>{id ? "Edit project" : "New project"}</h2>
@@ -364,6 +565,181 @@ export function ProjectsWorkspace({
                     Add research
                   </button>
                 </div>
+                {!trash && (
+                  <section className="project-folders" aria-label="Project folders">
+                    <nav
+                      className={`project-breadcrumb${dragOverFolder === "root" ? " drop-target" : ""}`}
+                      aria-label="Folder path"
+                      {...folderDropProps(null)}
+                    >
+                      <button
+                        type="button"
+                        aria-current={!currentFolderId ? "page" : undefined}
+                        onClick={() => selectFolder(null)}
+                      >
+                        Project
+                      </button>
+                      {breadcrumb.map((folder) => (
+                        <span key={folder.id}>
+                          <ChevronRight size={14} aria-hidden />
+                          <button
+                            type="button"
+                            aria-current={folder.id === currentFolderId ? "page" : undefined}
+                            onClick={() => selectFolder(folder.id)}
+                          >
+                            {folder.name}
+                          </button>
+                        </span>
+                      ))}
+                    </nav>
+                    <div className="project-folder-toolbar">
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={!!project!.archivedAt || busy}
+                        onClick={() => setNewFolderOpen((value) => !value)}
+                      >
+                        <Plus size={15} />
+                        New folder
+                      </button>
+                      {currentFolderId && (
+                        <label className="project-folder-scope">
+                          <input
+                            type="checkbox"
+                            checked={includeSubfolders}
+                            onChange={(event) => {
+                              setIncludeSubfolders(event.target.checked);
+                              setOffset(0);
+                            }}
+                          />
+                          Include subfolders
+                        </label>
+                      )}
+                    </div>
+                    {newFolderOpen && (
+                      <form className="project-folder-form" onSubmit={createFolder}>
+                        <label>
+                          Folder name
+                          <input
+                            autoFocus
+                            required
+                            maxLength={80}
+                            value={newFolderName}
+                            onChange={(event) => setNewFolderName(event.target.value)}
+                            placeholder="Sources, meeting notes, references…"
+                          />
+                        </label>
+                        <div className="form-actions">
+                          <button
+                            type="button"
+                            className="button secondary"
+                            onClick={() => setNewFolderOpen(false)}
+                          >
+                            Cancel
+                          </button>
+                          <button className="button primary" disabled={busy}>
+                            Create folder
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                    <div className="project-folder-list">
+                      {visibleFolders.map((folder) =>
+                        editingFolderId === folder.id ? (
+                          <form
+                            className="project-folder-form inline"
+                            key={folder.id}
+                            onSubmit={renameFolder}
+                          >
+                            <label>
+                              Folder name
+                              <input
+                                autoFocus
+                                required
+                                maxLength={80}
+                                value={editingFolderName}
+                                onChange={(event) => setEditingFolderName(event.target.value)}
+                              />
+                            </label>
+                            <div className="form-actions">
+                              <button
+                                type="button"
+                                className="button secondary"
+                                onClick={() => setEditingFolderId("")}
+                              >
+                                Cancel
+                              </button>
+                              <button className="button primary" disabled={busy}>
+                                Save folder
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div
+                            key={folder.id}
+                            className={`project-folder-row${dragOverFolder === folder.id ? " drop-target" : ""}${draggingFolderId === folder.id ? " dragging" : ""}`}
+                            draggable={!project!.archivedAt}
+                            onDragStart={(event) => {
+                              if (project!.archivedAt) return;
+                              event.dataTransfer.effectAllowed = "move";
+                              event.dataTransfer.setData("application/x-stash-folder", folder.id);
+                              setDraggingFolderId(folder.id);
+                              setDragItemId("");
+                            }}
+                            onDragEnd={() => {
+                              setDraggingFolderId("");
+                              setDragOverFolder("");
+                            }}
+                            {...folderDropProps(folder.id)}
+                          >
+                            <button
+                              type="button"
+                              className="project-folder-link"
+                              onClick={() => selectFolder(folder.id)}
+                            >
+                              <FolderOpen size={18} />
+                              <span>{folder.name}</span>
+                              <small>
+                                {folder.totalItemCount}{" "}
+                                {folder.totalItemCount === 1 ? "item" : "items"}
+                              </small>
+                            </button>
+                            <div className="project-folder-actions">
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={`Rename ${folder.name}`}
+                                disabled={!!project!.archivedAt || busy}
+                                onClick={() => {
+                                  setEditingFolderId(folder.id);
+                                  setEditingFolderName(folder.name);
+                                }}
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={`Delete ${folder.name}`}
+                                disabled={!!project!.archivedAt || busy}
+                                onClick={() => void deleteFolder(folder)}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </div>
+                        ),
+                      )}
+                    </div>
+                    {!visibleFolders.length && !newFolderOpen && (
+                      <p className="project-folder-empty">
+                        {currentFolderId
+                          ? "No subfolders here. Use New folder to add one."
+                          : "No folders yet. Create one, then drag research into it."}
+                      </p>
+                    )}
+                  </section>
+                )}
                 {capture && (
                   <section className="project-form">
                     <div className="project-heading">
@@ -378,6 +754,7 @@ export function ProjectsWorkspace({
                     <ItemEditor
                       userId={userId}
                       projectId={id}
+                      projectFolderId={currentFolderId}
                       collections={[]}
                       onSaved={async (item) => {
                         setCapture(false);
@@ -390,27 +767,75 @@ export function ProjectsWorkspace({
                 )}
                 <div className="project-items">
                   {items.map((item) => (
-                    <Link
-                      className="project-item"
+                    <div
+                      className={`project-item-row${dragItemId === item.id ? " dragging" : ""}`}
                       key={item.id}
-                      href={`/items/${item.id}?returnTo=${encodeURIComponent(returnPath)}${trash ? "&trash=true" : ""}`}
+                      draggable={!project!.archivedAt && !trash}
+                      onDragStart={(event) => {
+                        if (project!.archivedAt || trash) return;
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("application/x-stash-item", item.id);
+                        setDragItemId(item.id);
+                        setDraggingFolderId("");
+                      }}
+                      onDragEnd={() => {
+                        setDragItemId("");
+                        setDragOverFolder("");
+                      }}
                     >
-                      <div>
-                        <span className="project-kind">
-                          {item.kind}
-                          {item.archivedAt ? " · Archived" : ""}
-                        </span>
-                        <h2>{item.title}</h2>
-                        {(item.body || item.notes) && (
-                          <p>
-                            {(item.body || item.notes).replace(/^#+\s*/gm, "")}
-                          </p>
+                      <Link
+                        className="project-item"
+                        href={`/items/${item.id}?returnTo=${encodeURIComponent(returnPath)}${trash ? "&trash=true" : ""}`}
+                      >
+                        {!trash && !project!.archivedAt && (
+                          <span
+                            className="project-item-drag"
+                            title="Drag into a folder"
+                            aria-hidden
+                          >
+                            <GripVertical size={16} />
+                          </span>
                         )}
-                      </div>
-                      <small>
-                        <UpdatedTime value={item.updatedAt} />
-                      </small>
-                    </Link>
+                        <div>
+                          <span className="project-kind">
+                            {item.kind}
+                            {item.archivedAt ? " · Archived" : ""}
+                            {!trash && item.projectFolderId
+                              ? ` · ${folderPathLabel(item.projectFolderId)}`
+                              : ""}
+                          </span>
+                          <h2>{item.title}</h2>
+                          {(item.body || item.notes) && (
+                            <p>
+                              {(item.body || item.notes).replace(/^#+\s*/gm, "")}
+                            </p>
+                          )}
+                        </div>
+                        <small>
+                          <UpdatedTime value={item.updatedAt} />
+                        </small>
+                      </Link>
+                      {!trash && (
+                        <label className="project-item-folder">
+                          <span>Folder</span>
+                          <select
+                            aria-label={`Folder for ${item.title}`}
+                            value={item.projectFolderId || ""}
+                            disabled={!!project!.archivedAt || busy}
+                            onChange={(event) =>
+                              void moveItemToFolder(item, event.target.value || null)
+                            }
+                          >
+                            <option value="">Project root</option>
+                            {folders.map((folder) => (
+                              <option key={folder.id} value={folder.id}>
+                                {folderPathLabel(folder.id)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
                   ))}
                 </div>
                 {!items.length && !capture && (
@@ -418,7 +843,9 @@ export function ProjectsWorkspace({
                     <p>
                       {query
                         ? "No matching research."
-                        : "Save sources, develop an idea or add your research notes."}
+                        : currentFolderId
+                          ? "This folder is empty. Drag research here, add a subfolder or add new research."
+                          : "Save sources, develop an idea or add your research notes."}
                     </p>
                   </div>
                 )}

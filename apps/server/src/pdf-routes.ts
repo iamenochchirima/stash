@@ -5,12 +5,12 @@ import type { FastifyInstance } from "fastify";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { sql, and, eq, inArray } from "drizzle-orm";
 import { type Database, resources, attachments, itemJobs, users, resourceCollections, collections } from "@stash/db";
-import { AppError, items, readPdfPages, validateOrganization } from "@stash/core";
+import { AppError, items, readPdfPages, validateOrganization, validateProjectFolder } from "@stash/core";
 import { LIMITS } from "@stash/shared";
 import { z } from "zod";
 import { auth, digest } from "./auth.js";
 import { MAX_PDF_BYTES, type FileStore } from "./file-store.js";
-const ticketInput = z.object({ projectId: z.string().uuid().optional(), filename: z.string().trim().min(1).max(200).refine(n => /\.pdf$/i.test(n) && !/[\x00-\x1f/\\]/.test(n), "Choose a PDF file."), byteSize: z.number().int().min(1).max(MAX_PDF_BYTES), requestId: z.string().uuid().optional(),
+const ticketInput = z.object({ projectId: z.string().uuid().optional(), projectFolderId: z.string().uuid().nullable().optional(), filename: z.string().trim().min(1).max(200).refine(n => /\.pdf$/i.test(n) && !/[\x00-\x1f/\\]/.test(n), "Choose a PDF file."), byteSize: z.number().int().min(1).max(MAX_PDF_BYTES), requestId: z.string().uuid().optional(),
   title: z.string().trim().max(200).default(""), notes: z.string().trim().max(10000).default(""),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]), collectionIds: z.array(z.string().uuid()).max(20).default([]), topicIds: z.array(z.string().uuid()).max(20).default([]),
   status: z.enum(["unread","reading","done"]).default("unread"),
@@ -47,6 +47,8 @@ export function registerPdfRoutes(app: FastifyInstance, db: Database, options: {
       await validateOrganization(tx,user.id,input.collectionIds,"collection");
       await validateOrganization(tx,user.id,input.topicIds,"topic");
       if(input.projectId) await requireProject(tx,user.id,input.projectId,true);
+      if(input.projectFolderId && !input.projectId) throw new AppError(400,"Folders belong to a project.");
+      if(input.projectId) await validateProjectFolder(tx,user.id,input.projectId,input.projectFolderId);
       await requirePdfCapacity(tx,user.id,input.byteSize);
       await tx.insert(attachments).values({ id, userId: user.id, storageKey: `${user.id}/${id}.pdf`, filename: input.filename, byteSize: input.byteSize, captureInput: input, requestId: input.requestId, requestFingerprint: fingerprint, uploadTokenHash: digest(token), uploadExpiresAt: new Date(Date.now() + 5 * 60_000) });
       return { id, itemId: null };
@@ -97,10 +99,12 @@ export function registerPdfRoutes(app: FastifyInstance, db: Database, options: {
         if (Number(count.rows[0].total) >= LIMITS.resources) throw new AppError(409, "Your item limit has been reached.");
         const details = ticketInput.parse({ filename: attachment.filename, byteSize: Number(attachment.byte_size), ...(attachment.capture_input as Record<string,unknown>) });
         if(details.projectId) await requireProject(tx,String(attachment.user_id),details.projectId,true);
+        if(details.projectFolderId && !details.projectId) throw new AppError(400,"Folders belong to a project.");
+        if(details.projectId) await validateProjectFolder(tx,String(attachment.user_id),details.projectId,details.projectFolderId);
         await validateOrganization(tx,String(attachment.user_id),details.collectionIds,"collection");
         await validateOrganization(tx,String(attachment.user_id),details.topicIds,"topic");
         const groupIds = [...new Set([...details.collectionIds,...details.topicIds])];
-        const [item] = await tx.insert(resources).values({ userId: String(attachment.user_id), projectId: details.projectId || null, kind: "pdf", title: details.title || String(attachment.filename).replace(/\.pdf$/i, ""), notes: details.notes, tags: [...new Set(details.tags.map(t=>t.toLowerCase()))], status: details.status, url: null, sourceAgent: "web" }).returning();
+        const [item] = await tx.insert(resources).values({ userId: String(attachment.user_id), projectId: details.projectId || null, projectFolderId: details.projectFolderId || null, kind: "pdf", title: details.title || String(attachment.filename).replace(/\.pdf$/i, ""), notes: details.notes, tags: [...new Set(details.tags.map(t=>t.toLowerCase()))], status: details.status, url: null, sourceAgent: "web" }).returning();
         if (groupIds.length) {
           await tx.insert(resourceCollections).values(groupIds.map(collectionId=>({userId:item.userId,resourceId:item.id,collectionId})));
           await tx.update(users).set({ firstOrganizedAt: sql`coalesce(first_organized_at,now())` }).where(sql`id=${item.userId}`);

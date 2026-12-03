@@ -751,3 +751,17 @@ Passed pnpm typecheck across all workspaces and pnpm build for server, web and a
 The four focused Playwright cases passed for markdown.spec.ts and mermaid.spec.ts at 1440px and 375px, including collapsed visibility, keyboard activation, nested disclosure toggling, persisted reading after reload, sanitisation, accessibility and overflow. The tests used a newly initialised disposable PostgreSQL cluster on port 55439 with Unix sockets disabled and the database stash_test. The owned cluster was stopped on completion. Browser verification required temporary launch configuration using node --import tsx instead of the tsx CLI IPC server, and the installed Chromium headless shell build 1234 because Playwright expected an unavailable build 1248. Those temporary configuration changes were reverted. Evidence screenshots are docs/evidence/markdown/details-{1440,375}.png.
 
 Writing the original Stash checkout was rejected by the Portfolio Site session's workspace permissions. The fix is local to this temporary checkout and has not been deployed. No live account or saved job note was modified for verification.
+
+## Project folders, 3 December 2026
+
+Project research now has its own nested folder tree, rendered only inside a project. Items move by row selector, item detail selector or drag; folders re-parent by drag. The API and MCP share owner-, project-, depth-, cycle- and archive-checked services. Data-only JSON and full ZIP moved to version 5 so folder trees and item assignments round-trip; v1-v4 remain importable into a project root.
+
+`pnpm typecheck` passed across all workspaces. `pnpm build` passed for the server, consumer client and admin client on Next.js 16.4.6.
+
+Focused PostgreSQL suites passed 22/22: `tests/project-folders.test.ts`, `tests/project-folders-mcp.test.ts`, `tests/projects.test.ts`, `tests/backup-todos.test.ts`, `tests/bookmarks.test.ts`, `tests/items-portability.test.ts` and `tests/topics-portability.test.ts`. Coverage includes nested creation, normalized sibling conflicts, five-level depth, cycle rejection, stale revisions, foreign-owner denial, archive write locks, one-folder-per-item moves, folder deletion promotion, JSON v5 and ZIP v5 folder round trips, and the MCP folder tool scopes.
+
+The full `pnpm test` run executed 147 tests: 146 passed. The one failure is the existing date-sensitive `Recurring tasks keep history, create one next occurrence and stop at their count` fixture, which expects the fixed date `2026-11-22` but now produces `2026-12-04`; it is unrelated to project folders.
+
+`VERIFY_SKIP_ADMIN=true pnpm exec playwright test tests/browser/project-folders.spec.ts` passed 2/2 at 1440px and 375px, including desktop drag-to-folder, mobile manual folder selection, nested folder creation, root return, accessible names and an axe check scoped to the folder panel. `tests/browser/projects.spec.ts` passed 3/3 for existing project capture, editing, history, library promotion, private links and mobile layouts. Evidence: `docs/evidence/projects/folders-1440.png`, `docs/evidence/projects/folders-375.png`; updated existing project screenshots are `workspace-1440.png` and `workspace-375.png`.
+
+Migration `0030_project_folders.sql` is additive. These are local results; no hosted migration, push or deployment was performed.

@@ -2059,6 +2059,40 @@ form progress { width: 100%; height: 6px; accent-color: #6b8560; }
 @media(max-width:600px){.project-main{padding:32px 24px 64px}.project-form{padding:20px}.project-actions{gap:8px}.project-item{flex-direction:column;gap:8px}.project-tools{align-items:stretch}.project-tools>button{margin-left:auto}.project-search{min-width:100%}.project-grid{grid-template-columns:1fr}}
 .project-search-toggle { display:flex; flex-direction:row; align-items:center; gap:8px; margin:0 0 20px; font-size:13px; font-weight:400; color:var(--ink-muted); }
 .project-search-toggle input { width:auto; margin:0; }
+.project-folders { margin:8px 0 28px; padding:18px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.project-breadcrumb { display:flex; align-items:center; flex-wrap:wrap; gap:2px; margin:0 0 12px; border-radius:8px; padding:2px; }
+.project-breadcrumb span { display:inline-flex; align-items:center; gap:2px; }
+.project-breadcrumb button { background:none; border:0; border-radius:6px; padding:5px 7px; color:var(--ink-muted); font:inherit; font-size:13px; cursor:pointer; }
+.project-breadcrumb button:hover,.project-breadcrumb button[aria-current="page"] { color:var(--ink); background:var(--surface-muted); }
+.project-breadcrumb.drop-target { outline:2px dashed var(--accent); outline-offset:3px; }
+.project-folder-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.project-folder-scope { display:flex; align-items:center; gap:8px; margin:0; font-size:13px; font-weight:400; color:var(--ink-muted); }
+.project-folder-scope input { width:auto; margin:0; }
+.project-folder-form { margin:14px 0 0; padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--paper); }
+.project-folder-form.inline { margin:4px 0; border-style:dashed; }
+.project-folder-form label { margin:0 0 12px; }
+.project-folder-list { display:flex; flex-direction:column; gap:4px; margin-top:12px; }
+.project-folder-row { display:flex; align-items:center; gap:6px; border:1px solid transparent; border-radius:8px; padding:1px 4px; }
+.project-folder-row:hover { background:var(--surface-muted); }
+.project-folder-row.drop-target { border-color:var(--accent); background:var(--surface-muted); }
+.project-folder-row.dragging { opacity:.55; }
+.project-folder-link { flex:1; min-width:0; display:flex; align-items:center; gap:10px; padding:10px 6px; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.project-folder-link span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.project-folder-link small { color:var(--ink-muted); font-size:12px; flex-shrink:0; }
+.project-folder-actions { display:flex; gap:2px; opacity:0; }
+.project-folder-row:hover .project-folder-actions,.project-folder-actions:focus-within { opacity:1; }
+.project-folder-empty { margin:12px 0 0; color:var(--ink-muted); font-size:13px; }
+.project-item-row { display:flex; align-items:flex-start; gap:16px; border-bottom:1px solid var(--line); }
+.project-item-row.dragging { opacity:.55; }
+.project-item-row .project-item { flex:1; min-width:0; border-bottom:0; }
+.project-item-row .project-item>div { flex:1; }
+.project-item-drag { color:var(--ink-muted); flex-shrink:0; margin-top:4px; cursor:grab; }
+.project-item-folder { display:flex; flex-direction:column; gap:4px; flex-shrink:0; width:160px; padding:22px 0 0; margin:0; font-size:11px; font-weight:400; color:var(--ink-muted); }
+.project-item-folder select { width:100%; border:1px solid var(--line); border-radius:7px; padding:7px 8px; background:var(--surface); font-size:12px; }
+.item-folder { display:flex; align-items:center; gap:8px; margin:10px 0 0; font-size:12px; font-weight:400; color:var(--ink-muted); }
+.item-folder select { max-width:280px; border:1px solid var(--line); border-radius:7px; padding:7px 8px; background:var(--surface); font-size:12px; }
+@media(hover:none){.project-folder-actions{opacity:1}}
+@media(max-width:600px){.project-item-row{flex-direction:column;gap:0}.project-item-row .project-item{width:100%}.project-item-folder{padding:0 0 16px;width:100%}.project-folders{padding:14px}.project-folder-link small{display:none}.item-folder select{max-width:100%}}
 
 .item-editor-options { margin: 18px 0; font-size: 13px; }
 .item-editor-options summary { cursor: pointer; color: var(--ink-muted); }

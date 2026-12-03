@@ -232,7 +232,7 @@ export async function exportLibrary(db: Database, userId: string) {
   return db.transaction(
     async (tx) => {
       const topic = await tx.select({id:collections.id}).from(collections).where(and(eq(collections.userId,userId),eq(collections.kind,"topic"))).limit(1);
-      if(topic.length)throw new AppError(409,"This legacy export cannot preserve Topics. Use Export data only (JSON version 3) or a full Stash backup.");
+      if(topic.length)throw new AppError(409,"This legacy export cannot preserve Topics. Use Export data only (JSON version 5) or a full Stash backup.");
       const service = library(tx, userId),
         items = [];
       for (let offset = 0; ; offset += 100) {

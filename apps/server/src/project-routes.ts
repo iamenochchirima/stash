@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Database } from "@stash/db";
-import { projectService } from "@stash/core";
-import { projectInput, projectUpdate, projectDelete, projectItemMove, projectDocumentRestore } from "@stash/shared";
+import { items, projectFolderService, projectService } from "@stash/core";
+import { projectInput, projectUpdate, projectDelete, projectItemMove, projectDocumentRestore, projectFolderInput, projectFolderUpdate, projectFolderDelete, projectFolderMove } from "@stash/shared";
 import { z } from "zod";
 import { auth } from "./auth.js";
 export function registerProjects(
@@ -34,6 +34,37 @@ export function registerProjects(
       id(req.params),
     ),
   }));
+  app.get("/api/projects/:id/folders", async (req) =>
+    projectFolderService(db, (await authentication.user(req)).id).list(
+      id(req.params),
+    ),
+  );
+  app.post("/api/projects/:id/folders", async (req) =>
+    projectFolderService(db, (await authentication.user(req)).id).create(
+      projectFolderInput.parse({ ...(req.body as Record<string, unknown>), projectId: id(req.params) }),
+    ),
+  );
+  app.patch("/api/project-folders/:id", async (req) => ({
+    folder: await projectFolderService(
+      db,
+      (await authentication.user(req)).id,
+    ).update(id(req.params), projectFolderUpdate.parse(req.body)),
+  }));
+  app.delete("/api/project-folders/:id", async (req) =>
+    projectFolderService(db, (await authentication.user(req)).id).remove(
+      id(req.params),
+      projectFolderDelete.parse(req.body),
+    ),
+  );
+  app.post("/api/items/:id/move-folder", async (req) => {
+    const user = await authentication.user(req),
+      itemId = id(req.params);
+    await projectFolderService(db, user.id).moveItem(
+      itemId,
+      projectFolderMove.parse(req.body),
+    );
+    return { item: await items(db, user.id).get(itemId) };
+  });
   app.patch("/api/projects/:id", async (req) => ({
     project: await projectService(
       db,
