@@ -33,7 +33,8 @@ export function ProjectsWorkspace({
     [editingFolderName, setEditingFolderName] = useState(""),
     [dragItemId, setDragItemId] = useState(""),
     [draggingFolderId, setDraggingFolderId] = useState(""),
-    [dragOverFolder, setDragOverFolder] = useState("");
+    [dragOverFolder, setDragOverFolder] = useState(""),
+    [listLoading, setListLoading] = useState(false);
   const [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
     [archived, setArchived] = useState(false),
@@ -105,6 +106,7 @@ export function ProjectsWorkspace({
       setError((e as Error).message);
     } finally {
       setLoading(false);
+      setListLoading(false);
     }
   }, [id, query, offset, archived, trash, currentFolderId, includeSubfolders, router]);
   useEffect(() => {
@@ -173,6 +175,9 @@ export function ProjectsWorkspace({
   );
   const breadcrumb = folderPath(currentFolderId);
   function selectFolder(folderId: string | null) {
+    setListLoading(true);
+    setItems([]);
+    setTotal(0);
     setCurrentFolderId(folderId);
     setOffset(0);
     setEditingFolderId("");
@@ -523,6 +528,7 @@ export function ProjectsWorkspace({
                   <button
                     className={projectTab==="research"&&!trash ? "active" : ""}
                     onClick={() => {
+                      setListLoading(true);
                       setProjectTab("research");
                       setTrash(false);
                       setOffset(0);
@@ -530,10 +536,11 @@ export function ProjectsWorkspace({
                   >
                     Research
                   </button>
-                  <button className={projectTab==="tasks"?"active":""} onClick={()=>{setProjectTab("tasks");setTrash(false);setOffset(0);}}>Tasks</button>
+                  <button className={projectTab==="tasks"?"active":""} onClick={()=>{setListLoading(false);setProjectTab("tasks");setTrash(false);setOffset(0);}}>Tasks</button>
                   <button
                     className={projectTab==="research"&&trash ? "active" : ""}
                     onClick={() => {
+                      setListLoading(true);
                       setProjectTab("research");
                       setTrash(true);
                       setOffset(0);
@@ -765,6 +772,12 @@ export function ProjectsWorkspace({
                     />
                   </section>
                 )}
+                {listLoading ? (
+                  <p role="status" className="project-list-loading">
+                    Loading research…
+                  </p>
+                ) : (
+                  <>
                 <div className="project-items">
                   {items.map((item) => (
                     <div
@@ -869,6 +882,8 @@ export function ProjectsWorkspace({
                       Next
                     </button>
                   </nav>
+                )}
+                  </>
                 )}
                 </>}
               </>

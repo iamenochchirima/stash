@@ -2082,6 +2082,7 @@ form progress { width: 100%; height: 6px; accent-color: #6b8560; }
 .project-folder-actions { display:flex; gap:2px; opacity:0; }
 .project-folder-row:hover .project-folder-actions,.project-folder-actions:focus-within { opacity:1; }
 .project-folder-empty { margin:12px 0 0; color:var(--ink-muted); font-size:13px; }
+.project-list-loading { padding:40px 0; color:var(--ink-muted); font-size:14px; }
 .project-item-row { display:flex; align-items:flex-start; gap:16px; border-bottom:1px solid var(--line); }
 .project-item-row.dragging { opacity:.55; }
 .project-item-row .project-item { flex:1; min-width:0; border-bottom:0; }
