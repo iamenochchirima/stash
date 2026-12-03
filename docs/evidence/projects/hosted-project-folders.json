@@ -1,0 +1,14 @@
+{
+  "checkedAt": "2026-12-03T18:32:39.696Z",
+  "fixture": "Synthetic project folders and labelled Resend test recipients",
+  "passed": true,
+  "apiNestedFoldersAndItemMembership": true,
+  "mcpFolderToolsAndScopes": true,
+  "desktopDragMobileLayoutAndAccessibility": true,
+  "jsonV5FoldersRoundtripAndIsolation": true,
+  "disposableAccountsDeleted": true,
+  "accountIdsForCleanup": [
+    "f908b831-82fe-4b07-b6a8-2863c64abc4a",
+    "910aeefa-cf7d-4341-8d2b-29d2610b8461"
+  ]
+}
